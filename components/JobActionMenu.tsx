@@ -68,17 +68,19 @@ export function JobActionMenu({ jobId, jobTitle }: JobActionMenuProps) {
   return (
     <div className="flex justify-end gap-2">
       <Link href={`/jobs/${jobId}`}>
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg">
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg" aria-label={`View details for ${jobTitle}`}>
           <Eye className="h-4 w-4 text-gray-400" />
         </Button>
       </Link>
 
+
       <DropdownMenu open={isMenuOpen} onOpenChange={setIsMenuOpen}>
         <DropdownMenuTrigger 
           render={
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg">
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg" aria-label="Open job actions menu">
             <MoreHorizontal className="h-4 w-4 text-gray-400" />
           </Button>
+
         } />
         <DropdownMenuContent align="end" className="w-56 rounded-xl p-2 animate-in fade-in slide-in-from-top-2">
           <DropdownMenuGroup>

@@ -40,12 +40,10 @@ import {
 } from "@/components/ui/table";
 import Link from "next/link";
 import { JobActionMenu } from "@/components/JobActionMenu";
-import { ApplicationStatusDropdown } from "@/components/ApplicationStatusDropdown";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { EmployerApplicationsFilter } from "@/components/EmployerApplicationsFilter";
-import { EmployerApplicationsTable } from "@/components/EmployerApplicationsTable";
-import { DashboardPagination } from "@/components/DashboardPagination";
+import { Pagination } from "@/components/Pagination";
+import { EmployerPipeline } from "@/components/EmployerPipeline";
 
 export default async function EmployerDashboard({
   searchParams,
@@ -62,47 +60,39 @@ export default async function EmployerDashboard({
   const userId = (session.user as any).id;
   const currentPage = Number(resolvedSearchParams.page) || 1;
   const pageSize = 10;
+  const skip = (currentPage - 1) * pageSize;
 
   const profile = await db.employerProfile.findUnique({
     where: { userId },
-    include: {
-      jobListings: {
-        include: {
-          applications: {
-            include: {
-              jobSeeker: {
-                include: {
-                  user: true
-                }
-              }
-            }
-          },
-        },
-        orderBy: { postedAt: "desc" },
-      },
-    },
   });
 
-  const jobListingsForFilter = profile?.jobListings.map(j => ({ id: j.id, title: j.title })) || [];
+  if (!profile) redirect("/employer/profile");
+
+  const allJobListings = await db.jobListing.findMany({
+    where: { employerId: profile.id },
+    select: { id: true, title: true, isActive: true, postedAt: true, location: true, jobType: true, _count: { select: { applications: true } } },
+    orderBy: { postedAt: "desc" },
+  });
+
+  const jobListingsForFilter = allJobListings.map(j => ({ id: j.id, title: j.title }));
 
   // Filtered and Paginated Applications
   const statusFilter = resolvedSearchParams.status;
   const jobIdFilter = resolvedSearchParams.jobId;
 
-  let allApps = profile?.jobListings.flatMap(j =>
-    j.applications.map(a => ({ ...a, jobTitle: j.title }))
-  ) || [];
+  const appsWhere: any = {
+    jobListing: {
+      employerId: profile.id,
+    },
+  };
+  if (jobIdFilter) appsWhere.jobListingId = jobIdFilter;
+  if (statusFilter) appsWhere.status = statusFilter;
 
-  if (jobIdFilter) {
-    allApps = allApps.filter(a => a.jobListingId === jobIdFilter);
-  }
-  if (statusFilter) {
-    allApps = allApps.filter(a => a.status === statusFilter);
-  }
+  const [totalAppsCount] = await Promise.all([
+    db.application.count({ where: appsWhere }),
+  ]);
 
-  const totalAppsCount = allApps.length;
   const totalPages = Math.ceil(totalAppsCount / pageSize);
-  const applicationsToDisplay = allApps.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const unreadNotifications = await db.notification.count({
     where: { userId, isRead: false }
@@ -111,7 +101,7 @@ export default async function EmployerDashboard({
   const stats = [
     {
       title: "Active Listings",
-      value: profile?.jobListings.filter(j => j.isActive).length || 0,
+      value: allJobListings.filter(j => j.isActive).length,
       icon: Briefcase,
       color: "text-blue-600",
       bg: "bg-blue-50",
@@ -125,7 +115,12 @@ export default async function EmployerDashboard({
     },
     {
       title: "New Today",
-      value: allApps.filter(a => new Date(a.appliedAt).toDateString() === new Date().toDateString()).length,
+      value: await db.application.count({
+        where: {
+          jobListing: { employerId: profile.id },
+          appliedAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) }
+        }
+      }),
       icon: TrendingUp,
       color: "text-amber-600",
       bg: "bg-amber-50",
@@ -197,7 +192,7 @@ export default async function EmployerDashboard({
                 </Link>
               </CardHeader>
               <CardContent className="p-0">
-                {!profile?.jobListings.length ? (
+                {!allJobListings.length ? (
                   <div className="p-20 text-center flex flex-col items-center gap-4">
                     <BarChart3 className="h-12 w-12 text-gray-200" />
                     <p className="font-bold text-gray-400">No jobs posted yet</p>
@@ -207,7 +202,7 @@ export default async function EmployerDashboard({
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {profile.jobListings.slice(0, 5).map((job) => (
+                    {allJobListings.slice(0, 5).map((job) => (
                       <div key={job.id} className="p-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group">
                         <div className="flex items-center gap-4">
                           <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 font-black">
@@ -220,8 +215,8 @@ export default async function EmployerDashboard({
                         </div>
                         <div className="flex items-center gap-8">
                           <div className="text-center">
-                            <p className="text-xl font-black text-gray-900 leading-none">{job.applications.length}</p>
-                            <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mt-1">Apps</p>
+                            <p className="text-xl font-black text-gray-900 leading-none">{job._count.applications}</p>
+                            <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest mt-1">Apps</p>
                           </div>
                           <Badge variant="outline" className={cn("font-black text-[10px] uppercase tracking-widest font-sans", job.isActive ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-gray-50 text-gray-500 border-gray-100")}>
                             {job.isActive ? "Active" : "Closed"}
@@ -244,9 +239,14 @@ export default async function EmployerDashboard({
                     </div>
                     <div>
                       <p className="text-2xl font-black text-gray-900 leading-none">
-                        {allApps.filter(a => a.status === "ACCEPTED").length}
+                        {await db.application.count({
+                          where: {
+                            jobListing: { employerId: profile.id },
+                            status: "ACCEPTED"
+                          }
+                        })}
                       </p>
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Offers Accepted</p>
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Offers Accepted</p>
                     </div>
                   </div>
                   <Separator className="bg-gray-200/50" />
@@ -256,9 +256,14 @@ export default async function EmployerDashboard({
                     </div>
                     <div>
                       <p className="text-2xl font-black text-gray-900 leading-none">
-                        {allApps.filter(a => a.status === "REVIEWED" || a.status === "SHORTLISTED").length}
+                        {await db.application.count({
+                          where: {
+                            jobListing: { employerId: profile.id },
+                            status: { in: ["REVIEWED", "SHORTLISTED"] }
+                          }
+                        })}
                       </p>
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Under Review</p>
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Under Review</p>
                     </div>
                   </div>
                 </div>
@@ -266,7 +271,7 @@ export default async function EmployerDashboard({
 
               <Card className="border-none shadow-sm rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 text-white p-8">
                 <h3 className="text-lg font-black leading-tight mb-2">Company Profile</h3>
-                <p className="text-gray-400 text-sm font-bold mb-6">Keep your info up to date.</p>
+                <p className="text-gray-300 text-sm font-bold mb-6">Keep your info up to date.</p>
                 <div className="space-y-4 mb-8">
                   <div className="flex items-center gap-3">
                     <Users className="h-4 w-4 text-primary" />
@@ -293,19 +298,17 @@ export default async function EmployerDashboard({
             </CardHeader>
             <CardContent className="p-0">
               <Table>
-                <TableHeader className="bg-gray-50/50 border-b border-gray-100">
-                  <TableRow>
-                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 pl-8">Job Title</TableHead>
+                  <TableRow className="bg-gray-50/50 border-b border-gray-100">
+                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 pl-4 md:pl-8">Job Title</TableHead>
                     <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4">Status</TableHead>
-                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4">Posted Date</TableHead>
-                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 text-center">Applications</TableHead>
-                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 text-right pr-8">Actions</TableHead>
+                    <TableHead className="hidden md:table-cell font-black text-gray-500 uppercase tracking-widest text-[10px] py-4">Posted Date</TableHead>
+                    <TableHead className="hidden md:table-cell font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 text-center">Applications</TableHead>
+                    <TableHead className="font-black text-gray-500 uppercase tracking-widest text-[10px] py-4 text-right pr-4 md:pr-8">Actions</TableHead>
                   </TableRow>
-                </TableHeader>
                 <TableBody>
-                  {profile?.jobListings.map((job) => (
+                  {allJobListings.map((job) => (
                     <TableRow key={job.id} className="group hover:bg-gray-50/20 transition-colors border-b border-gray-100/50 last:border-0">
-                      <TableCell className="py-6 pl-8">
+                      <TableCell className="py-6 pl-4 md:pl-8">
                         <div>
                           <p className="font-black text-gray-900 font-sans">{job.title}</p>
                           <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-0.5">{job.location} • {job.jobType}</p>
@@ -316,13 +319,20 @@ export default async function EmployerDashboard({
                           {job.isActive ? "Active" : "Closed"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="font-bold text-gray-500 text-sm">
+                      <TableCell className="hidden md:table-cell font-bold text-gray-500 text-sm">
                         {new Date(job.postedAt).toLocaleDateString()}
                       </TableCell>
-                      <TableCell className="text-center">
-                        <Badge className="bg-primary/10 text-primary hover:bg-primary/10 font-black rounded-lg">{job.applications.length}</Badge>
+                      <TableCell className="hidden md:table-cell text-center">
+                        <Link href={`/employer/jobs/${job.id}/applications`}>
+                          <Button variant="outline" className="h-10 px-4 rounded-xl font-black gap-2 border-gray-100 hover:bg-primary/5 hover:text-primary transition-all group/btn">
+                            <Users className="h-4 w-4" />
+                            <Badge className="bg-primary/10 text-primary group-hover/btn:bg-primary group-hover/btn:text-white transition-colors">
+                              {job._count.applications}
+                            </Badge>
+                          </Button>
+                        </Link>
                       </TableCell>
-                      <TableCell className="text-right pr-8">
+                      <TableCell className="text-right pr-4 md:pr-8">
                         <JobActionMenu jobId={job.id} jobTitle={job.title} />
                       </TableCell>
                     </TableRow>
@@ -340,13 +350,9 @@ export default async function EmployerDashboard({
                 <CardTitle className="text-2xl font-black">Incoming Applications</CardTitle>
                 <CardDescription className="font-bold text-gray-400 uppercase tracking-widest text-xs mt-1">Review and manage candidates</CardDescription>
               </div>
-              <EmployerApplicationsFilter jobListings={jobListingsForFilter} />
             </CardHeader>
-            <CardContent className="p-0">
-              <EmployerApplicationsTable applications={applicationsToDisplay} />
-              <div className="p-8 border-t border-gray-100">
-                <DashboardPagination totalPages={totalPages} />
-              </div>
+            <CardContent className="p-8">
+              <EmployerPipeline jobListings={jobListingsForFilter} />
             </CardContent>
           </Card>
         </TabsContent>

@@ -4,6 +4,15 @@ import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/DashboardShell";
 import { Suspense } from "react";
 
+import { 
+  LayoutDashboard, 
+  Briefcase, 
+  FileText, 
+  Bell, 
+  User,
+  Building 
+} from "lucide-react";
+
 export default async function EmployerLayout({
   children,
 }: {
@@ -22,5 +31,13 @@ export default async function EmployerLayout({
     role: (session.user as any).role,
   };
 
-  return <Suspense><DashboardShell user={user}>{children}</DashboardShell></Suspense>;
+  const employerNavItems = [
+    { title: "Overview", icon: LayoutDashboard, url: "/employer/dashboard" },
+    { title: "My Jobs", icon: Briefcase, url: "/employer/dashboard?tab=jobs" },
+    { title: "Applications", icon: FileText, url: "/employer/dashboard?tab=applications" },
+    { title: "Notifications", icon: Bell, url: "/employer/dashboard?tab=notifications" },
+    { title: "Company Profile", icon: Building, url: "/employer/profile" },
+  ];
+
+  return <Suspense><DashboardShell user={user} navItems={employerNavItems}>{children}</DashboardShell></Suspense>;
 }

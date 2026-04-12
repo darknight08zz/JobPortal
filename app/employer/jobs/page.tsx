@@ -48,8 +48,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { formatDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/EmptyState";
+
 
 export default function EmployerJobsPage() {
   const router = useRouter();
@@ -170,24 +172,18 @@ export default function EmployerJobsPage() {
           ))}
         </div>
       ) : filteredJobs.length === 0 ? (
-        <Card className="border-none shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-2xl overflow-hidden py-20">
-          <CardContent className="flex flex-col items-center justify-center text-center">
-            <div className="h-20 w-20 bg-primary/5 rounded-full flex items-center justify-center mb-6">
-              <Briefcase className="h-10 w-10 text-primary/40" />
-            </div>
-            <h3 className="text-2xl font-black text-gray-900 mb-2">No Listings Found</h3>
-            <p className="text-gray-500 max-w-md mb-8">
-              {searchQuery ? "We couldn't find any jobs matching your search." : "Start by creating your first job listing to find great talent."}
-            </p>
-            {!searchQuery && (
-              <Link href="/employer/jobs/create">
-                <Button className="rounded-xl h-12 px-8 shadow-lg shadow-primary/20">
-                  Post Your First Job
-                </Button>
-              </Link>
-            )}
-          </CardContent>
-        </Card>
+        <EmptyState 
+          icon={Briefcase}
+          title={searchQuery ? "No matches found" : "You haven't posted any jobs yet"}
+          description={searchQuery 
+            ? "We couldn't find any listings matching your search term. Try a different keyword." 
+            : "Start by creating your first job listing to find great talent and build your team."}
+          action={!searchQuery ? {
+            label: "Post Your First Job",
+            href: "/employer/jobs/create"
+          } : undefined}
+          className="border-none shadow-[0_8px_30px_rgb(0,0,0,0.04)] py-32"
+        />
       ) : (
         <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100 overflow-hidden">
           <div className="overflow-x-auto">
@@ -240,7 +236,7 @@ export default function EmployerJobsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-5 text-sm text-gray-400 font-medium">
-                      {format(new Date(job.postedAt), "MMM d, yyyy")}
+                      {formatDate(job.postedAt)}
                     </td>
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">

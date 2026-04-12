@@ -12,7 +12,11 @@ import {
   CheckCircle,
   CheckCircle2,
   Briefcase,
-  MoreVertical
+  MoreVertical,
+  Bookmark,
+  Send,
+  BellOff,
+  Search
 } from "lucide-react";
 import { 
   Card, 
@@ -30,16 +34,18 @@ import {
   TabsTrigger 
 } from "@/components/ui/tabs";
 import Link from "next/link";
-import { formatDistanceToNow } from "date-fns";
+import { formatRelativeTime } from "@/lib/date";
 import { Progress } from "@/components/ui/progress";
 
 import { SeekerProfileQuickEdit } from "@/components/SeekerProfileQuickEdit";
 import { SeekerApplicationsTable } from "@/components/SeekerApplicationsTable";
 
 import { SeekerApplicationsFilter } from "@/components/SeekerApplicationsFilter";
-import { DashboardPagination } from "@/components/DashboardPagination";
+import { Pagination } from "@/components/Pagination";
 
 import { MarkAllAsReadButton } from "@/components/MarkAllAsReadButton";
+import { EmptyState } from "@/components/EmptyState";
+
 
 export default async function SeekerDashboard({
   searchParams,
@@ -57,57 +63,79 @@ export default async function SeekerDashboard({
   const currentPage = Number(resolvedSearchParams.page) || 1;
   const pageSize = 10;
   const statusFilter = resolvedSearchParams.status;
+  const skip = (currentPage - 1) * pageSize;
 
   const profile = await db.jobSeekerProfile.findUnique({
     where: { userId },
-    include: {
-      applications: {
-        include: {
-          jobListing: {
-            include: {
-              employer: true,
-            },
+  });
+
+  if (!profile) redirect("/job-seeker/profile");
+
+  // 🛡️ Secure the resume URL for the dashboard view
+  if (profile.resumePublicId && profile.resumeUrl) {
+    const { getSignedResumeUrl } = await import("@/lib/cloudinary");
+    (profile as any).resumeUrl = getSignedResumeUrl(profile.resumePublicId);
+  }
+
+
+  const appsWhere: any = { jobSeekerId: profile.id };
+  if (statusFilter) {
+    appsWhere.status = statusFilter;
+  }
+
+  const [totalAppsCount, applications, totalNotificationsCount, notifications] = await Promise.all([
+    db.application.count({ where: appsWhere }),
+    db.application.findMany({
+      where: appsWhere,
+      include: {
+        jobListing: {
+          include: {
+            employer: true,
           },
         },
-        orderBy: { appliedAt: "desc" },
       },
-      user: true,
-    },
+      orderBy: { appliedAt: "desc" },
+      skip: (resolvedSearchParams.tab === "applications" || !resolvedSearchParams.tab) ? skip : 0,
+      take: pageSize,
+    }),
+    db.notification.count({ where: { userId } }),
+    db.notification.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      skip: resolvedSearchParams.tab === "notifications" ? skip : 0,
+      take: pageSize,
+    })
+  ]);
+
+  const applicationsToDisplay = applications;
+  const totalPagesApps = Math.ceil(totalAppsCount / pageSize);
+  const totalPagesNotifications = Math.ceil(totalNotificationsCount / pageSize);
+
+  const unreadNotificationsCount = await db.notification.count({
+    where: { userId, isRead: false }
   });
 
-  const allApplications = profile?.applications || [];
-  const filteredApps = statusFilter 
-    ? allApplications.filter(a => a.status === statusFilter)
-    : allApplications;
-
-  const totalPages = Math.ceil(filteredApps.length / pageSize);
-  const applicationsToDisplay = filteredApps.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  const notifications = await db.notification.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
+  const totalShortlisted = await db.application.count({ where: { jobSeekerId: profile.id, status: "SHORTLISTED" } });
+  const totalAccepted = await db.application.count({ where: { jobSeekerId: profile.id, status: "ACCEPTED" } });
 
   const stats = [
     {
       title: "Total Applications",
-      value: profile?.applications.length || 0,
+      value: totalAppsCount,
       icon: FileText,
       color: "text-blue-600",
       bg: "bg-blue-50",
     },
     {
       title: "Shortlisted",
-      value: profile?.applications.filter(a => a.status === "SHORTLISTED").length || 0,
+      value: totalShortlisted,
       icon: CheckCircle,
       color: "text-purple-600",
       bg: "bg-purple-50",
     },
     {
       title: "Interviews / Accepted",
-      value: profile?.applications.filter(a => a.status === "ACCEPTED").length || 0,
+      value: totalAccepted,
       icon: CheckCircle2,
       color: "text-emerald-600",
       bg: "bg-emerald-50",
@@ -172,6 +200,7 @@ export default async function SeekerDashboard({
         <TabsList className="bg-gray-100/50 p-1 rounded-xl w-full md:w-auto h-12">
           <TabsTrigger value="overview" className="rounded-lg font-bold data-[state=active]:shadow-sm px-6">Overview</TabsTrigger>
           <TabsTrigger value="applications" className="rounded-lg font-bold data-[state=active]:shadow-sm px-6">My Applications</TabsTrigger>
+          <TabsTrigger value="saved-jobs" className="rounded-lg font-bold data-[state=active]:shadow-sm px-6">Saved Jobs</TabsTrigger>
           <TabsTrigger value="notifications" className="rounded-lg font-bold data-[state=active]:shadow-sm px-6 flex items-center gap-2">
             Notifications
             {unreadNotificationsCount > 0 && (
@@ -191,39 +220,42 @@ export default async function SeekerDashboard({
                   <CardDescription className="font-bold text-gray-400 uppercase tracking-wider text-[10px]">Your latest interactions</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
-                   {!profile?.applications.length ? (
-                     <div className="p-20 text-center flex flex-col items-center gap-4">
-                        <Briefcase className="h-12 w-12 text-gray-200" />
-                        <p className="font-bold text-gray-400">No recent applications</p>
-                        <Link href="/jobs">
-                           <Button className="rounded-xl font-black shadow-lg shadow-primary/10">Browse Jobs</Button>
-                        </Link>
-                     </div>
-                   ) : (
-                     <div className="divide-y divide-gray-100">
-                        {profile.applications.slice(0, 5).map((app) => (
-                           <div key={app.id} className="p-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group">
-                              <div className="flex items-center gap-4">
-                                 <div className="w-10 h-10 rounded-xl bg-primary/5 flex items-center justify-center text-primary font-black">
-                                    {app.jobListing.title.charAt(0)}
-                                 </div>
-                                 <div>
-                                    <h4 className="font-black text-gray-900 leading-none group-hover:text-primary transition-colors">{app.jobListing.title}</h4>
-                                    <p className="text-xs text-gray-400 font-bold mt-1 uppercase tracking-widest">{app.jobListing.employer.companyName}</p>
-                                 </div>
-                              </div>
-                              <div className="flex items-center gap-4">
-                                 <Badge variant="outline" className={cn("font-black text-[10px] uppercase tracking-widest", statusColors[app.status])}>
-                                    {app.status}
-                                 </Badge>
-                                 <span className="text-[10px] font-black text-gray-400 uppercase tracking-tighter">
-                                    {formatDistanceToNow(new Date(app.appliedAt), { addSuffix: true })}
-                                 </span>
-                              </div>
-                           </div>
-                        ))}
-                     </div>
-                   )}
+                 {!totalAppsCount ? (
+                   <EmptyState 
+                    icon={Briefcase}
+                    title="No recent applications"
+                    description="You haven't applied to any positions recently. Start your journey by exploring matches for your profile."
+                    action={{
+                      label: "Browse Jobs",
+                      href: "/jobs"
+                    }}
+                    className="border-none py-20"
+                   />
+                 ) : (
+                  <div className="divide-y divide-gray-100">
+                    {applications.slice(0, 5).map((app) => (
+                      <div key={app.id} className="p-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-primary/5 flex items-center justify-center text-primary font-black">
+                            {app.jobListing.title.charAt(0)}
+                          </div>
+                          <div>
+                            <h4 className="font-black text-gray-900 leading-none group-hover:text-primary transition-colors">{app.jobListing.title}</h4>
+                            <p className="text-xs text-gray-400 font-bold mt-1 uppercase tracking-widest">{app.jobListing.employer.companyName}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <Badge variant="outline" className={cn("font-black text-[10px] uppercase tracking-widest")}>
+                            {app.status}
+                          </Badge>
+                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-tighter">
+                            {formatRelativeTime(app.appliedAt)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 </CardContent>
               </Card>
 
@@ -278,12 +310,33 @@ export default async function SeekerDashboard({
                    <Button variant="outline" className="rounded-xl font-bold h-10 border-gray-100">Export</Button>
                 </div>
              </CardHeader>
-             <CardContent className="p-0">
-               <SeekerApplicationsTable applications={applicationsToDisplay} />
-               <div className="p-8 border-t border-gray-100">
-                  <DashboardPagination totalPages={totalPages} />
-               </div>
-             </CardContent>
+              <CardContent className="p-0">
+                <SeekerApplicationsTable applications={applicationsToDisplay} />
+                <div className="p-8 border-t border-gray-100">
+                  <Pagination page={currentPage} totalPages={totalPagesApps} />
+                </div>
+              </CardContent>
+           </Card>
+        </TabsContent>
+
+        <TabsContent value="saved-jobs" className="animate-in fade-in slide-in-from-bottom-2">
+           <Card className="border-none shadow-sm rounded-2xl overflow-hidden">
+              <CardHeader className="p-8 border-b border-gray-100">
+                <CardTitle className="text-2xl font-black">Saved Jobs</CardTitle>
+                <CardDescription className="font-bold text-gray-400 uppercase tracking-widest text-xs mt-1">Jobs you've bookmarked for later</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <EmptyState 
+                  icon={Bookmark}
+                  title="No saved jobs yet"
+                  description="Keep track of interesting positions by tapping the bookmark icon on any job listing."
+                  action={{
+                    label: "Explore Listings",
+                    href: "/jobs"
+                  }}
+                  className="border-none py-32"
+                />
+              </CardContent>
            </Card>
         </TabsContent>
 
@@ -296,35 +349,47 @@ export default async function SeekerDashboard({
                 </div>
                 <MarkAllAsReadButton />
               </CardHeader>
-              <CardContent className="p-0 divide-y divide-gray-100">
+               <CardContent className="p-0 divide-y divide-gray-100">
                 {!notifications.length ? (
-                   <div className="p-20 text-center font-bold text-gray-300 uppercase tracking-widest text-sm">Quiet for now...</div>
-                ) : (
-                  notifications.map((n) => (
-                    <div key={n.id} className={cn(
-                      "p-8 transition-colors flex items-start justify-between gap-6",
-                      n.isRead ? "bg-white opacity-80" : "bg-primary/[0.02] border-l-4 border-l-primary"
-                    )}>
-                       <div className="flex gap-4">
-                          <div className={cn(
-                            "w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm",
-                            n.isRead ? "bg-gray-100" : "bg-white border border-primary/10"
-                          )}>
-                             <Bell className={cn("h-5 w-5", n.isRead ? "text-gray-400" : "text-primary")} />
-                          </div>
-                          <div className="space-y-1">
-                             <p className={cn("font-black text-lg leading-tight", n.isRead ? "text-gray-500" : "text-gray-900")}>{n.title}</p>
-                             <p className="text-gray-600 font-medium leading-relaxed">{n.message}</p>
-                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest pt-2">
-                                {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
-                             </p>
-                          </div>
-                       </div>
-                       <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
-                          <ChevronDown className="h-4 w-4 text-gray-300" />
-                       </Button>
-                    </div>
-                  ))
+                   <EmptyState 
+                    icon={BellOff}
+                    title="You're all caught up"
+                    description="No notifications to show right now. We'll alert you here when your application status changes."
+                    className="border-none py-32"
+                   />
+                 ) : (
+                  <>
+                    {notifications.map((n) => (
+                      <div key={n.id} className={cn(
+                        "p-8 transition-colors flex items-start justify-between gap-6",
+                        n.isRead ? "bg-white opacity-80" : "bg-primary/[0.02] border-l-4 border-l-primary"
+                      )}>
+                        <div className="flex gap-4">
+                            <div className={cn(
+                              "w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm",
+                              n.isRead ? "bg-gray-100" : "bg-white border border-primary/10"
+                            )}>
+                                <Bell className={cn("h-5 w-5", n.isRead ? "text-gray-400" : "text-primary")} />
+                            </div>
+                            <div className="space-y-1">
+                                <p className={cn("font-black text-lg leading-tight", n.isRead ? "text-gray-500" : "text-gray-900")}>{n.title}</p>
+                                <p className="text-gray-600 font-medium leading-relaxed">{n.message}</p>
+                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest pt-2">
+                                  {formatRelativeTime(n.createdAt)}
+                                </p>
+                            </div>
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
+                            <ChevronDown className="h-4 w-4 text-gray-300" />
+                        </Button>
+                      </div>
+                    ))}
+                    {totalPagesNotifications > 1 && (
+                      <div className="p-8 border-t border-gray-100">
+                        <Pagination page={currentPage} totalPages={totalPagesNotifications} />
+                      </div>
+                    )}
+                  </>
                 )}
               </CardContent>
            </Card>

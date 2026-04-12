@@ -38,11 +38,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type JobFormValues = z.infer<typeof jobListingSchema>;
+type JobFormValues = z.input<typeof jobListingSchema>;
 
 interface JobFormProps {
-  initialData?: Partial<JobFormValues>;
-  onSubmit: (values: JobFormValues) => Promise<void>;
+  initialData?: Partial<z.input<typeof jobListingSchema>>;
+  onSubmit: (values: z.input<typeof jobListingSchema>) => Promise<void>;
   isLoading?: boolean;
   buttonText?: string;
 }
@@ -67,9 +67,17 @@ export function JobForm({ initialData, onSubmit, isLoading, buttonText }: JobFor
 
   const descriptionLength = form.watch("description").length;
 
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-10">
+      <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-8">
@@ -202,7 +210,7 @@ export function JobForm({ initialData, onSubmit, isLoading, buttonText }: JobFor
                   <IndianRupee className="h-4 w-4 text-primary" />
                   <Label className="font-bold text-foreground">Compensation Range</Label>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <FormField
                     control={form.control}
                     name="salaryMin"
@@ -213,8 +221,11 @@ export function JobForm({ initialData, onSubmit, isLoading, buttonText }: JobFor
                             type="number" 
                             placeholder="Min" 
                             className="h-11 rounded-xl" 
-                            {...field} 
                             onChange={(e) => field.onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+                            onBlur={field.onBlur}
+                            value={field.value as any ?? ""}
+                            name={field.name}
+                            ref={field.ref}
                           />
                         </FormControl>
                         <FormMessage />
@@ -231,8 +242,11 @@ export function JobForm({ initialData, onSubmit, isLoading, buttonText }: JobFor
                             type="number" 
                             placeholder="Max" 
                             className="h-11 rounded-xl" 
-                            {...field} 
                             onChange={(e) => field.onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+                            onBlur={field.onBlur}
+                            value={field.value as any ?? ""}
+                            name={field.name}
+                            ref={field.ref}
                           />
                         </FormControl>
                         <FormMessage />

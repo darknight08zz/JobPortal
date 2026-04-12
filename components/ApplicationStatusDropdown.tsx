@@ -60,7 +60,7 @@ export function ApplicationStatusDropdown({
       <Select value={status} onValueChange={handleStatusChange} disabled={isUpdating}>
         <SelectTrigger className="w-[140px] h-8 rounded-lg font-black text-[10px] uppercase tracking-widest border-none shadow-none focus:ring-0">
           <SelectValue>
-             <Badge variant="outline" className={statusColors[status]}>
+             <Badge variant="outline" className={statusColors[status]} aria-label={`Current status: ${status}`}>
                 {status}
              </Badge>
           </SelectValue>

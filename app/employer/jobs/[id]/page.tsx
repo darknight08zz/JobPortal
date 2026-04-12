@@ -52,7 +52,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { formatDate, formatRelativeTime } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -63,6 +63,8 @@ export default function JobDetailPage() {
   const [job, setJob] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
+  const [isViewingResume, setIsViewingResume] = useState<string | null>(null);
+
   
   // Rejection Dialog State
   const [showRejectionDialog, setShowRejectionDialog] = useState(false);
@@ -109,6 +111,23 @@ export default function JobDetailPage() {
     }
   };
 
+
+  const handleViewResume = async (applicationId: string) => {
+    setIsViewingResume(applicationId);
+    try {
+      const res = await fetch(`/api/resumes/${applicationId}`);
+      if (!res.ok) throw new Error("Failed to fetch signed URL");
+      const data = await res.json();
+      window.open(data.url, "_blank");
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not load resume. Please try again.");
+    } finally {
+      setIsViewingResume(null);
+    }
+  };
+
+
   if (isLoading) {
     return (
       <div className="container py-10 px-4 md:px-6 mx-auto max-w-7xl flex flex-col items-center justify-center min-h-[60vh]">
@@ -135,7 +154,7 @@ export default function JobDetailPage() {
           <div className="flex items-center gap-4 text-gray-500 font-medium mt-2">
              <div className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {job.location}</div>
              <div className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> {job.jobType.replace("_", " ")}</div>
-             <div className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> Posted {format(new Date(job.postedAt), "MMM d")}</div>
+             <div className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> Posted {formatDate(job.postedAt)}</div>
           </div>
         </div>
         <div className="flex gap-2">
@@ -186,7 +205,7 @@ export default function JobDetailPage() {
                                   <Mail className="h-3 w-3" /> {app.jobSeeker.user.email}
                                 </span>
                                 <span className="text-xs text-gray-400 font-medium flex items-center gap-1 px-2 border-l border-gray-200">
-                                  <Calendar className="h-3 w-3" /> Applied {format(new Date(app.appliedAt), "MMM d, yyyy")}
+                                  <Calendar className="h-3 w-3" /> {formatRelativeTime(app.appliedAt)}
                                 </span>
                               </div>
                               <div className="mt-2">
@@ -205,14 +224,23 @@ export default function JobDetailPage() {
                         </div>
 
                         <div className="flex items-center gap-2 self-end md:self-center">
-                          {app.jobSeeker.resumeUrl && (
-                            <Link href={app.jobSeeker.resumeUrl} target="_blank">
-                              <Button variant="outline" size="sm" className="h-10 gap-2 rounded-xl group border-gray-200">
+                          {app.resumeFileName && (
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="h-10 gap-2 rounded-xl group border-gray-200"
+                              onClick={() => handleViewResume(app.id)}
+                              disabled={isViewingResume === app.id}
+                            >
+                              {isViewingResume === app.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
                                 <Download className="h-3.5 w-3.5 text-gray-400 group-hover:text-primary transition-colors" />
-                                Resume
-                              </Button>
-                            </Link>
+                              )}
+                              Resume
+                            </Button>
                           )}
+
                           
                           <DropdownMenu>
                             <DropdownMenuTrigger 
@@ -272,8 +300,8 @@ export default function JobDetailPage() {
                   </div>
                   <div className="flex justify-between items-center text-sm border-t border-gray-100 pt-4">
                     <span className="text-gray-400 font-medium">Deadline</span>
-                    <span className="font-bold text-gray-900">
-                      {job.deadline ? format(new Date(job.deadline), "MMM d, yyyy") : "Open Ended"}
+                     <span className="font-bold text-gray-900">
+                      {job.deadline ? formatDate(job.deadline) : "Open Ended"}
                     </span>
                   </div>
                </div>

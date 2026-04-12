@@ -13,16 +13,25 @@ export async function GET() {
     }
 
     const userId = (session.user as any).id;
-    const profile = await db.employerProfile.findUnique({
-      where: { userId },
-    });
+    const [profile, user] = await Promise.all([
+      db.employerProfile.findUnique({
+        where: { userId },
+      }),
+      db.user.findUnique({
+        where: { id: userId },
+        select: { password: true },
+      }),
+    ]);
+
+    const hasPassword = !!user?.password;
 
     if (profile) {
       const { phone, ...rest } = profile as any;
-      return NextResponse.json({ ...rest, contactPhone: phone });
+      return NextResponse.json({ ...rest, contactPhone: phone, hasPassword });
     }
 
-    return NextResponse.json(profile);
+    return NextResponse.json({ profile, hasPassword });
+
   } catch (error) {
     console.error("Employer profile GET error:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });

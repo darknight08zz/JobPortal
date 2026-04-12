@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { applicationStatusUpdateSchema } from "@/lib/validations";
 import { NextResponse } from "next/server";
-import { sendEmail, emailTemplates } from "@/lib/mail";
+import { sendEmailSafe, emailTemplates } from "@/lib/mail";
 
 export async function PATCH(
   req: Request,
@@ -83,9 +83,9 @@ export async function PATCH(
 
     // Send email to job seeker
     const emailData = emailTemplates.statusUpdate(application.jobListing.title, status, rejectionReason);
-    sendEmail({
+    sendEmailSafe({
       to: application.jobSeeker.user.email!,
-      ...emailData
+      ...emailData,
     });
 
     return NextResponse.json(updatedApplication);

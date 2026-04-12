@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { env } from "@/lib/env";
 
 interface EmailOptions {
   to: string;
@@ -7,38 +8,33 @@ interface EmailOptions {
 }
 
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || "smtp.ethereal.email",
-  port: parseInt(process.env.SMTP_PORT || "587"),
+  host: env.SMTP_HOST,
+  port: parseInt(env.SMTP_PORT),
   auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    user: env.SMTP_USER,
+    pass: env.SMTP_PASS,
   },
 });
 
-export async function sendEmail({ to, subject, html }: EmailOptions) {
-  // Return early if no SMTP config is provided (outside of testing defaults)
-  if (!process.env.SMTP_USER && process.env.NODE_ENV === "production") {
-    console.warn("Email requested but SMTP_USER not configured.");
+export async function sendEmailSafe(options: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<void> {
+  if (!env.SMTP_HOST || !env.SMTP_USER) {
+    console.warn("[Email] SMTP not configured, skipping email");
     return;
   }
 
   try {
-    const info = await transporter.sendMail({
-      from: `"JobPortal Notifications" <${process.env.SMTP_FROM || "no-reply@jobportal.com"}>`,
-      to,
-      subject,
-      html,
+    await transporter.sendMail({
+      from: env.SMTP_FROM,
+      ...options,
     });
 
-    console.log("Email sent: %s", info.messageId);
-    
-    // For ethereal.email testing
-    if (process.env.SMTP_HOST?.includes("ethereal")) {
-       console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
-    }
-  } catch (error) {
-    console.error("Email send error:", error);
-    // We don't throw here to avoid failing the main request
+    console.log(`[Email] Successfully sent to ${options.to}`);
+  } catch (err) {
+    console.error("[Email] Failed to send to", options.to, err);
   }
 }
 
@@ -53,8 +49,9 @@ export const emailTemplates = {
           <strong>${seekerName}</strong> has just applied for your job listing: <strong>${jobTitle}</strong>.
         </p>
         <div style="margin-top: 32px; padding-top: 24px; border-t: 1px solid #eee;">
-           <a href="${process.env.NEXTAUTH_URL}/employer/dashboard?tab=applications" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">Review Application</a>
+           <a href="${env.NEXTAUTH_URL}/employer/dashboard?tab=applications" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">Review Application</a>
         </div>
+
       </div>
     `,
   }),
@@ -73,8 +70,27 @@ export const emailTemplates = {
           </div>
         ` : ""}
         <div style="margin-top: 32px; padding-top: 24px; border-t: 1px solid #eee;">
-           <a href="${process.env.NEXTAUTH_URL}/job-seeker/dashboard?tab=applications" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">View Application Status</a>
+           <a href="${env.NEXTAUTH_URL}/job-seeker/dashboard?tab=applications" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">View Application Status</a>
         </div>
+
+      </div>
+    `,
+  }),
+  passwordReset: (resetUrl: string) => ({
+    subject: "Reset your password",
+    html: `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #f0f0f0; border-radius: 12px;">
+        <h2 style="color: #000; font-weight: 800; margin-bottom: 24px;">Password Reset Request</h2>
+        <p style="color: #666; font-size: 16px; line-height: 1.6;">Hello,</p>
+        <p style="color: #666; font-size: 16px; line-height: 1.6;">
+          We received a request to reset your password. Click the button below to proceed. This link will expire in 1 hour.
+        </p>
+        <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #eee;">
+           <a href="${resetUrl}" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Reset Password</a>
+        </div>
+        <p style="margin-top: 24px; color: #999; font-size: 12px;">
+          If you didn't request this, you can safely ignore this email.
+        </p>
       </div>
     `,
   }),

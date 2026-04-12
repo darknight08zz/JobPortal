@@ -52,20 +52,22 @@ function LoginContent() {
     }
   }, [status, session]);
 
-  const form = useForm<z.infer<typeof loginSchema>>({
+  const form = useForm<z.input<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
       email: "",
       password: "",
+      rememberMe: true,
     },
   });
 
-  async function onSubmit(values: z.infer<typeof loginSchema>) {
+  async function onSubmit(values: z.input<typeof loginSchema>) {
     setIsLoading(true);
     try {
       const result = await signIn("credentials", {
         email: values.email,
         password: values.password,
+        rememberMe: values.rememberMe,
         redirect: false,
       });
 
@@ -84,6 +86,14 @@ function LoginContent() {
       setIsLoading(false);
     }
   }
+
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
@@ -181,7 +191,7 @@ function LoginContent() {
           </div>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-6">
               <div className="space-y-4">
                 <FormField
                   control={form.control}
@@ -215,15 +225,28 @@ function LoginContent() {
                 />
               </div>
 
-              <div className="flex items-center space-x-2">
-                <Checkbox id="remember" className="rounded-md border-gray-300 data-[state=checked]:bg-primary" />
-                <label
-                  htmlFor="remember"
-                  className="text-sm font-bold text-gray-600 leading-none cursor-pointer"
-                >
-                  Remember me
-                </label>
-              </div>
+              <FormField
+                control={form.control}
+                name="rememberMe"
+                render={({ field }: { field: any }) => (
+                  <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                    <FormControl>
+                      <Checkbox 
+                        id="remember" 
+                        className="rounded-md border-gray-300 data-[state=checked]:bg-primary"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormLabel
+                      htmlFor="remember"
+                      className="text-sm font-bold text-gray-600 leading-none cursor-pointer"
+                    >
+                      Remember me
+                    </FormLabel>
+                  </FormItem>
+                )}
+              />
 
               <Button type="submit" className="w-full h-14 text-lg font-bold rounded-xl shadow-[0_10px_20px_-5px_rgba(var(--primary),0.3)] transition-all hover:scale-[1.01] active:scale-95" disabled={isLoading || isGoogleLoading}>
                 {isLoading ? (

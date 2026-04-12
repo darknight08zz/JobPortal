@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
+import { env } from "@/lib/env";
 import Navbar from "@/components/Navbar";
 import "./globals.css";
 
@@ -23,7 +24,8 @@ export const metadata: Metadata = {
   keywords: ["jobs", "hiring", "talent", "career", "employment", "remote work"],
   authors: [{ name: "JobPortal Team" }],
   creator: "JobPortal Inc.",
-  metadataBase: new URL(process.env.NEXTAUTH_URL || "http://localhost:3000"),
+  metadataBase: new URL(env.NEXTAUTH_URL),
+
   alternates: {
     canonical: "/",
   },
@@ -57,7 +59,6 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans">
         <Providers>
           <TooltipProvider>
-            <Navbar />
             <main className="flex-1">
               {children}
             </main>

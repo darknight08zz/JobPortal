@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { TagInput } from "@/components/ui/tag-input";
+import { Label } from "@/components/ui/label";
+
 import { toast } from "sonner";
 import { 
   Loader2, 
@@ -77,22 +79,27 @@ export function SeekerProfileQuickEdit({ profile }: SeekerProfileQuickEditProps)
           </CardHeader>
           <CardContent className="p-8 space-y-8">
              <div className="space-y-4">
-                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-l-2 border-primary pl-2">Professional Bio</label>
+                <Label htmlFor="bio-input" className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-l-2 border-primary pl-2">Professional Bio</Label>
                 <Textarea 
+                   id="bio-input"
                    value={bio}
                    onChange={(e) => setBio(e.target.value)}
                    placeholder="Share your story..."
-                   className="min-h-[150px] rounded-xl border-gray-100 bg-gray-50/50 focus:bg-white transition-colors font-medium text-sm leading-relaxed"
+                   className="min-h-[150px] rounded-xl border-gray-200 bg-gray-50/50 focus:bg-white transition-colors font-medium text-sm leading-relaxed"
                 />
              </div>
+
              <div className="space-y-4">
-                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-l-2 border-primary pl-2">Key Skills</label>
-                <TagInput 
-                   value={skills}
-                   onChange={setSkills}
-                   placeholder="Add a skill..."
-                />
+                <Label htmlFor="skills-input" className="text-[10px] font-black uppercase tracking-widest text-gray-400 border-l-2 border-primary pl-2">Key Skills</Label>
+                <div id="skills-input">
+                  <TagInput 
+                     value={skills}
+                     onChange={setSkills}
+                     placeholder="Add a skill..."
+                  />
+                </div>
              </div>
+
           </CardContent>
         </Card>
       </div>

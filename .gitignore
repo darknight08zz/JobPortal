@@ -82,3 +82,9 @@ public/uploads/
 *.cert
 .npmrc
 .yarnrc
+
+# ─── Artifacts & Scratch ──────────────────────────────────────────────────────
+build_output.txt
+.gemini/
+scratch/
+

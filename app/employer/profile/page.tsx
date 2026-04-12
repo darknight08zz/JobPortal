@@ -7,6 +7,8 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { employerProfileSchema } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
+import { DangerZone } from "@/components/DangerZone";
+
 import {
   Form,
   FormControl,
@@ -53,8 +55,10 @@ export default function EmployerProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true);
 
-  const form = useForm<z.infer<typeof employerProfileSchema>>({
+
+  const form = useForm<z.input<typeof employerProfileSchema>>({
     resolver: zodResolver(employerProfileSchema),
     defaultValues: {
       companyName: "",
@@ -105,7 +109,11 @@ export default function EmployerProfilePage() {
             contactPhone: data.contactPhone || "",
           });
         }
+        if (data && typeof data.hasPassword === "boolean") {
+          setHasPassword(data.hasPassword);
+        }
       } catch (error) {
+
         console.error(error);
         toast.error("Failed to load company profile");
       } finally {
@@ -116,7 +124,7 @@ export default function EmployerProfilePage() {
     fetchProfile();
   }, [form]);
 
-  async function onSubmit(values: z.infer<typeof employerProfileSchema>) {
+  async function onSubmit(values: z.input<typeof employerProfileSchema>) {
     setIsSaving(true);
     try {
       const response = await fetch("/api/profile/employer", {
@@ -136,6 +144,14 @@ export default function EmployerProfilePage() {
       setIsSaving(false);
     }
   }
+
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
 
   if (isLoading) {
     return (
@@ -164,7 +180,7 @@ export default function EmployerProfilePage() {
             </Button>
           </Link>
           <Button 
-            onClick={form.handleSubmit(onSubmit)} 
+            onClick={form.handleSubmit(onSubmit, onError)} 
             className="flex-1 md:flex-none gap-2 rounded-xl h-12 shadow-lg shadow-primary/20 transition-all active:scale-95" 
             disabled={isSaving}
           >
@@ -179,7 +195,7 @@ export default function EmployerProfilePage() {
       </div>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8">
           <Card className="border-none shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-2xl overflow-hidden">
             <CardHeader className="bg-muted/30 pb-8">
               <div className="flex items-center gap-2 mb-1">
@@ -356,6 +372,9 @@ export default function EmployerProfilePage() {
           </Card>
         </form>
       </Form>
+
+      <DangerZone hasPassword={hasPassword} />
     </div>
+
   );
 }

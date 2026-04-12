@@ -2,48 +2,28 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { 
-  LayoutDashboard, 
-  User, 
-  FileText, 
-  Briefcase, 
-  PlusCircle, 
-  Search,
-  Bell
-} from "lucide-react";
 import { cn } from "@/lib/utils";
+import React from "react";
 
-interface MobileBottomNavProps {
-  role: string;
+export interface DashboardNavItem {
+  title: string;
+  icon: React.ElementType;
+  url: string;
 }
 
-export function MobileBottomNav({ role }: MobileBottomNavProps) {
+interface MobileBottomNavProps {
+  navItems: DashboardNavItem[];
+}
+
+export function MobileBottomNav({ navItems }: MobileBottomNavProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get("tab");
 
-  const seekerMenuItems = [
-    { title: "Home", icon: LayoutDashboard, url: "/job-seeker/dashboard" },
-    { title: "Apps", icon: FileText, url: "/job-seeker/dashboard?tab=applications" },
-    { title: "Find", icon: Search, url: "/jobs" },
-    { title: "Alerts", icon: Bell, url: "/job-seeker/dashboard?tab=notifications" },
-    { title: "Profile", icon: User, url: "/job-seeker/profile" },
-  ];
-
-  const employerMenuItems = [
-    { title: "Home", icon: LayoutDashboard, url: "/employer/dashboard" },
-    { title: "Jobs", icon: Briefcase, url: "/employer/dashboard?tab=jobs" },
-    { title: "Post", icon: PlusCircle, url: "/jobs/new" },
-    { title: "Apps", icon: FileText, url: "/employer/dashboard?tab=applications" },
-    { title: "Profile", icon: User, url: "/employer/profile" },
-  ];
-
-  const menuItems = role === "EMPLOYER" ? employerMenuItems : seekerMenuItems;
-
   return (
-    <div className="md:hidden fixed bottom-6 left-4 right-4 z-50">
-      <nav className="bg-slate-950/90 backdrop-blur-lg border border-white/10 rounded-3xl p-2 shadow-2xl flex items-center justify-around">
-        {menuItems.map((item) => {
+    <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-4 pb-[env(safe-area-inset-bottom,1.5rem)] pt-4 bg-white/80 backdrop-blur-xl border-t border-gray-100 shadow-[0_-10px_20px_rgba(0,0,0,0.02)]">
+      <nav className="flex items-center justify-around max-w-sm mx-auto">
+        {navItems.map((item) => {
           const [itemPath, itemQuery] = item.url.split("?");
           const itemTab = new URLSearchParams(itemQuery).get("tab");
           const isActive = itemTab 
@@ -55,12 +35,20 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
               key={item.title} 
               href={item.url}
               className={cn(
-                "flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition-all w-full",
-                isActive ? "text-primary bg-primary/10" : "text-gray-500 hover:text-white"
+                "flex flex-col items-center justify-center transition-all px-3",
+                isActive ? "text-primary" : "text-gray-400"
               )}
             >
-              <item.icon className={cn("h-5 w-5 mb-1", isActive && "fill-primary/20")} />
-              <span className="text-[10px] font-black uppercase tracking-tighter">{item.title}</span>
+              <div className="relative p-1">
+                 <item.icon className={cn("h-6 w-6 transition-transform", isActive ? "scale-110" : "scale-100")} />
+                 {/* Active Dot Indicator */}
+                 <div 
+                   className={cn(
+                     "absolute -bottom-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary transition-all duration-300",
+                     isActive ? "opacity-100 scale-100" : "opacity-0 scale-50"
+                   )} 
+                 />
+              </div>
             </Link>
           );
         })}

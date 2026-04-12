@@ -47,7 +47,7 @@ export default function ApplyButton({ jobId, userRole, hasAppliedInitial = false
   
   const router = useRouter();
 
-  const form = useForm<z.infer<typeof applicationSchema>>({
+  const form = useForm<z.input<typeof applicationSchema>>({
     resolver: zodResolver(applicationSchema),
     defaultValues: {
       jobId: jobId,
@@ -88,7 +88,7 @@ export default function ApplyButton({ jobId, userRole, hasAppliedInitial = false
     }
   }, [isOpen, userRole, profile, form, jobId]);
 
-  const onSubmit = async (values: z.infer<typeof applicationSchema>) => {
+  const onSubmit = async (values: z.input<typeof applicationSchema>) => {
     if (!profile?.resumeUrl) {
       toast.error("Please upload a resume in your profile before applying.");
       return;
@@ -103,6 +103,13 @@ export default function ApplyButton({ jobId, userRole, hasAppliedInitial = false
       });
 
       const data = await response.json();
+      
+      if (response.status === 409) {
+        toast.error("You've already applied to this position.");
+        setHasApplied(true);
+        setIsOpen(false);
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Something went wrong");
@@ -113,11 +120,22 @@ export default function ApplyButton({ jobId, userRole, hasAppliedInitial = false
       setIsOpen(false);
       router.refresh();
     } catch (error: any) {
+      if (error.message === "You have already applied for this job.") {
+         setHasApplied(true);
+      }
       toast.error(error.message);
     } finally {
       setIsLoading(false);
     }
   };
+
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
 
   if (!userRole) {
     return (
@@ -180,7 +198,7 @@ export default function ApplyButton({ jobId, userRole, hasAppliedInitial = false
           </div>
         ) : (
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-10">
+            <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8 pb-10">
               <div className="space-y-6">
                 <div className="space-y-4">
                   <h3 className="text-sm font-black uppercase tracking-widest text-gray-400">Your Information</h3>

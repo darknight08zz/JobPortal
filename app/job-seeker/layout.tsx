@@ -4,6 +4,14 @@ import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/DashboardShell";
 import { Suspense } from "react";
 
+import { 
+  LayoutDashboard, 
+  FileText, 
+  Search, 
+  Bell, 
+  User 
+} from "lucide-react";
+
 export default async function JobSeekerLayout({
   children,
 }: {
@@ -22,5 +30,13 @@ export default async function JobSeekerLayout({
     role: (session.user as any).role,
   };
 
-  return <Suspense><DashboardShell user={user}>{children}</DashboardShell></Suspense>;
+  const seekerNavItems = [
+    { title: "Overview", icon: LayoutDashboard, url: "/job-seeker/dashboard" },
+    { title: "My Applications", icon: FileText, url: "/job-seeker/dashboard?tab=applications" },
+    { title: "Browse Jobs", icon: Search, url: "/jobs" },
+    { title: "Notifications", icon: Bell, url: "/job-seeker/dashboard?tab=notifications" },
+    { title: "Profile", icon: User, url: "/job-seeker/profile" },
+  ];
+
+  return <Suspense><DashboardShell user={user} navItems={seekerNavItems}>{children}</DashboardShell></Suspense>;
 }

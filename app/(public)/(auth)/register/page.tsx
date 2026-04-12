@@ -80,6 +80,14 @@ export default function RegisterPage() {
     }
   }
 
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
+
   return (
     <div className="flex min-h-screen bg-background font-sans overflow-hidden">
       {/* Branding Side (Visible on Desktop) */}
@@ -104,7 +112,7 @@ export default function RegisterPage() {
             Thousands of world-class companies are looking for talent like yours. Join our elite community today.
           </p>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div className="flex items-start gap-4">
               <div className="bg-white/10 p-3 rounded-lg"><Rocket className="h-6 w-6" /></div>
               <div>
@@ -132,7 +140,7 @@ export default function RegisterPage() {
           </div>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+            <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-5">
               <FormField
                 control={form.control}
                 name="role"
@@ -143,7 +151,7 @@ export default function RegisterPage() {
                       className="w-full"
                       onValueChange={field.onChange}
                     >
-                      <TabsList className="grid w-full grid-cols-2 p-1 bg-muted rounded-xl h-12">
+                      <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 p-1 bg-muted rounded-xl h-auto sm:h-12">
                         <TabsTrigger value="JOB_SEEKER" className="flex items-center gap-2 rounded-lg data-[state=active]:shadow-sm">
                           <User className="h-4 w-4" />
                           Job Seeker

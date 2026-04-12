@@ -1,12 +1,34 @@
 import { db } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { applicationSchema } from "@/lib/validations";
 import { NextResponse } from "next/server";
-import { sendEmail, emailTemplates } from "@/lib/mail";
+import { sendEmailSafe, emailTemplates } from "@/lib/mail";
+import { apiLimiter } from "@/lib/ratelimit";
+import { headers } from "next/headers";
 
 export async function POST(req: Request) {
   try {
+    // Rate Limiting
+    const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
+    const { success, limit, reset, remaining } = await apiLimiter.limit(ip);
+    
+    if (!success) {
+      return NextResponse.json(
+        { message: "Too many application attempts. Please try again later." },
+        { 
+          status: 429,
+          headers: {
+            "X-RateLimit-Limit": limit.toString(),
+            "X-RateLimit-Remaining": remaining.toString(),
+            "X-RateLimit-Reset": reset.toString(),
+            "Retry-After": Math.ceil((reset - Date.now()) / 1000).toString(),
+          }
+        }
+      );
+    }
+
     const session = await getServerSession(authOptions);
 
     if (!session || (session.user as any).role !== "JOB_SEEKER") {
@@ -62,15 +84,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "You have already applied for this job." }, { status: 400 });
     }
 
-    // Create application
-    const application = await db.application.create({
-      data: {
-        jobListingId: jobId,
-        jobSeekerId: seeker.id,
-        coverLetter,
-        status: "APPLIED",
-      },
-    });
+    let application;
+    try {
+      // Create application
+      application = await db.application.create({
+        data: {
+          jobListingId: jobId,
+          jobSeekerId: seeker.id,
+          coverLetter,
+          status: "APPLIED",
+        },
+      });
+    } catch (error: any) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2002") {
+          return NextResponse.json(
+            { message: "You have already applied for this job." },
+            { status: 409 }
+          );
+        }
+      }
+      throw error;
+    }
 
     const displayerName = applicantName || session.user?.name || "A candidate";
 
@@ -87,9 +122,9 @@ export async function POST(req: Request) {
 
     // Send email to employer
     const emailData = emailTemplates.newApplication(displayerName, job.title);
-    sendEmail({
+    sendEmailSafe({
       to: job.employer.user.email!,
-      ...emailData
+      ...emailData,
     });
 
     return NextResponse.json(application, { status: 201 });
@@ -105,5 +140,65 @@ export async function POST(req: Request) {
       { message: "Something went wrong" },
       { status: 500 }
     );
+  }
+}
+
+export async function GET(req: Request) {
+  try {
+    const session = await getServerSession(authOptions);
+
+    if (!session || (session.user as any).role !== "JOB_SEEKER") {
+      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    const userId = (session.user as any).id;
+    const seeker = await db.jobSeekerProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!seeker) {
+      return NextResponse.json({ data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const page = parseInt(searchParams.get("page") || "1");
+    const limit = Math.min(parseInt(searchParams.get("limit") || "10"), 50);
+    const skip = (page - 1) * limit;
+    const status = searchParams.get("status");
+
+    const where: any = { jobSeekerId: seeker.id };
+    if (status) {
+      where.status = status;
+    }
+
+    const [total, applications] = await Promise.all([
+      db.application.count({ where }),
+      db.application.findMany({
+        where,
+        include: {
+          jobListing: {
+            include: {
+              employer: true,
+            },
+          },
+        },
+        orderBy: { appliedAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      data: applications,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    console.error("Applications GET error:", error);
+    return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }

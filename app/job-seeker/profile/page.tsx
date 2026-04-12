@@ -7,6 +7,8 @@ import { useForm, useFieldArray } from "react-hook-form";
 import * as z from "zod";
 import { jobSeekerProfileSchema } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
+import { DangerZone } from "@/components/DangerZone";
+
 import {
   Form,
   FormControl,
@@ -52,8 +54,10 @@ export default function JobSeekerProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true);
 
-  const form = useForm<z.infer<typeof jobSeekerProfileSchema>>({
+
+  const form = useForm<z.input<typeof jobSeekerProfileSchema>>({
     resolver: zodResolver(jobSeekerProfileSchema),
     defaultValues: {
       phone: "",
@@ -114,7 +118,11 @@ export default function JobSeekerProfilePage() {
             resumeFileName: data.resumeFileName || "",
           });
         }
+        if (data && typeof data.hasPassword === "boolean") {
+          setHasPassword(data.hasPassword);
+        }
       } catch (error) {
+
         console.error(error);
         toast.error("Failed to load profile data");
       } finally {
@@ -147,7 +155,7 @@ export default function JobSeekerProfilePage() {
     return score;
   };
 
-  async function onSubmit(values: z.infer<typeof jobSeekerProfileSchema>) {
+  async function onSubmit(values: z.input<typeof jobSeekerProfileSchema>) {
     setIsSaving(true);
     try {
       const response = await fetch("/api/profile/job-seeker", {
@@ -167,6 +175,14 @@ export default function JobSeekerProfilePage() {
       setIsSaving(false);
     }
   }
+
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
 
   if (isLoading) {
     return (
@@ -202,7 +218,7 @@ export default function JobSeekerProfilePage() {
             </Button>
           </Link>
           <Button 
-            onClick={form.handleSubmit(onSubmit)} 
+            onClick={form.handleSubmit(onSubmit, onError)} 
             className="flex-1 md:flex-none gap-2 rounded-xl h-12 shadow-lg shadow-primary/20 transition-all active:scale-95" 
             disabled={isSaving}
           >
@@ -219,7 +235,7 @@ export default function JobSeekerProfilePage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         <div className="md:col-span-2 space-y-8">
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8">
               {/* Basic Info */}
               <Card className="border-none shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-2xl overflow-hidden">
                 <CardHeader className="bg-muted/30 pb-8">
@@ -551,6 +567,9 @@ export default function JobSeekerProfilePage() {
           </Card>
         </div>
       </div>
+      
+      <DangerZone hasPassword={hasPassword} />
     </div>
+
   );
 }

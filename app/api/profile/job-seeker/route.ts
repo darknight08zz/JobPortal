@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { jobSeekerProfileSchema } from "@/lib/validations";
 import { NextResponse } from "next/server";
+import { getSignedResumeUrl } from "@/lib/cloudinary";
 
 export async function GET() {
   try {
@@ -13,12 +14,30 @@ export async function GET() {
     }
 
     const userId = (session.user as any).id;
-    const profile = await db.jobSeekerProfile.findUnique({
-      where: { userId },
-    });
+    const [profile, user] = await Promise.all([
+      db.jobSeekerProfile.findUnique({
+        where: { userId },
+      }),
+      db.user.findUnique({
+        where: { id: userId },
+        select: { password: true },
+      }),
+    ]);
 
-    return NextResponse.json(profile);
+    const hasPassword = !!user?.password;
+
+    if (profile) {
+      if (profile.resumePublicId && profile.resumeUrl) {
+        // Return a signed URL instead of the raw one
+        (profile as any).resumeUrl = getSignedResumeUrl(profile.resumePublicId);
+      }
+      return NextResponse.json({ ...profile, hasPassword });
+    }
+
+    return NextResponse.json({ profile, hasPassword });
+
   } catch (error) {
+
     console.error("Profile GET error:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }

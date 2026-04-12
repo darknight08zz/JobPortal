@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
 
+import Image from "next/image"
 import { cn } from "@/lib/utils"
 
 const Avatar = React.forwardRef<HTMLDivElement, AvatarPrimitive.Root.Props & {
@@ -24,21 +25,32 @@ const Avatar = React.forwardRef<HTMLDivElement, AvatarPrimitive.Root.Props & {
 Avatar.displayName = "Avatar"
 
 const AvatarImage = React.forwardRef<HTMLImageElement, AvatarPrimitive.Image.Props>(
-  ({ className, ...props }, ref) => {
+  ({ className, src, alt, ...props }, ref) => {
     return (
       <AvatarPrimitive.Image
         ref={ref}
-        data-slot="avatar-image"
-        className={cn(
-          "aspect-square size-full rounded-full object-cover",
-          className
+        src={src}
+        render={(imageProps) => (
+          <Image
+            {...imageProps}
+            src={(src as string) || ""}
+            alt={alt || ""}
+            fill
+            className={cn(
+              "aspect-square size-full rounded-full object-cover",
+              className
+            )}
+          />
         )}
+
+        data-slot="avatar-image"
         {...props}
       />
     )
   }
 )
 AvatarImage.displayName = "AvatarImage"
+
 
 const AvatarFallback = React.forwardRef<HTMLDivElement, AvatarPrimitive.Fallback.Props>(
   ({ className, ...props }, ref) => {

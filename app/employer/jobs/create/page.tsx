@@ -14,7 +14,7 @@ export default function CreateJobPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
 
-  async function onSubmit(values: z.infer<typeof jobListingSchema>) {
+  async function onSubmit(values: z.input<typeof jobListingSchema>) {
     setIsLoading(true);
     try {
       const response = await fetch("/api/jobs", {

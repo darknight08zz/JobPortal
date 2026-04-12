@@ -81,6 +81,14 @@ export default function NewJobPage() {
     }
   }
 
+  const onError = (errors: any) => {
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      form.setFocus(firstError as any);
+    }
+  };
+
+
   return (
     <div className="container py-10 px-4 md:px-6 mx-auto max-w-4xl font-sans">
       <Link href="/employer/dashboard" className="flex items-center text-sm text-muted-foreground hover:text-primary mb-6 transition-colors">
@@ -96,7 +104,7 @@ export default function NewJobPage() {
       </div>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8">
           {/* Basic Info */}
           <Card className="shadow-sm">
             <CardHeader>

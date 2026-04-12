@@ -53,6 +53,10 @@ export async function GET(req: Request) {
     const ownJobs = searchParams.get("ownJobs") === "true";
     const session = await getServerSession(authOptions);
 
+    const page = parseInt(searchParams.get("page") || "1");
+    const limit = Math.min(parseInt(searchParams.get("limit") || "10"), 50);
+    const skip = (page - 1) * limit;
+
     // If requesting own jobs, must be an employer
     if (ownJobs) {
       if (!session || (session.user as any).role !== "EMPLOYER") {
@@ -63,7 +67,7 @@ export async function GET(req: Request) {
         where: { userId: (session.user as any).id },
       });
 
-      if (!employer) return NextResponse.json([]);
+      if (!employer) return NextResponse.json({ data: [], pagination: { page, limit, total: 0, totalPages: 0 } });
 
       const status = searchParams.get("status");
       const where: any = { employerId: employer.id };
@@ -71,16 +75,30 @@ export async function GET(req: Request) {
       if (status === "active") where.isActive = true;
       if (status === "closed") where.isActive = false;
 
-      const jobs = await db.jobListing.findMany({
-        where,
-        include: {
-          _count: {
-            select: { applications: true },
+      const [total, jobs] = await Promise.all([
+        db.jobListing.count({ where }),
+        db.jobListing.findMany({
+          where,
+          include: {
+            _count: {
+              select: { applications: true },
+            },
           },
-        },
-        orderBy: { postedAt: "desc" },
+          orderBy: { postedAt: "desc" },
+          skip,
+          take: limit,
+        })
+      ]);
+
+      return NextResponse.json({
+        data: jobs,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
       });
-      return NextResponse.json(jobs);
     }
 
     // Public search
@@ -89,9 +107,6 @@ export async function GET(req: Request) {
     const location = searchParams.get("location") || "";
     const salaryMin = searchParams.get("salaryMin") ? parseFloat(searchParams.get("salaryMin")!) : null;
     const salaryMax = searchParams.get("salaryMax") ? parseFloat(searchParams.get("salaryMax")!) : null;
-    const page = parseInt(searchParams.get("page") || "1");
-    const pageSize = 10;
-    const skip = (page - 1) * pageSize;
 
     const where: any = {
       isActive: true,
@@ -107,7 +122,6 @@ export async function GET(req: Request) {
     if (salaryMin !== null || salaryMax !== null) {
       where.AND = [];
       if (salaryMin !== null) {
-        // Job covers user's min salary if job.salaryMax >= user.salaryMin (or no max specified)
         where.AND.push({
           OR: [
             { salaryMax: { gte: salaryMin } },
@@ -116,7 +130,6 @@ export async function GET(req: Request) {
         });
       }
       if (salaryMax !== null) {
-        // Job covers user's max salary if job.salaryMin <= user.salaryMax (or no min specified)
         where.AND.push({
           OR: [
             { salaryMin: { lte: salaryMax } },
@@ -124,6 +137,15 @@ export async function GET(req: Request) {
           ]
         });
       }
+    }
+
+    const sort = searchParams.get("sort") || "recent";
+    let orderBy: any = { postedAt: "desc" };
+
+    if (sort === "salary_desc") {
+      orderBy = { salaryMax: "desc" };
+    } else if (sort === "salary_asc") {
+      orderBy = { salaryMin: "asc" };
     }
 
     const [total, jobs] = await Promise.all([
@@ -144,19 +166,20 @@ export async function GET(req: Request) {
             }
           } : false
         },
-        orderBy: {
-          postedAt: "desc",
-        },
+        orderBy,
         skip,
-        take: pageSize,
+        take: limit,
       }),
     ]);
 
     return NextResponse.json({
-      jobs,
-      total,
-      pages: Math.ceil(total / pageSize),
-      currentPage: page
+      data: jobs,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
     });
   } catch (error) {
     console.error("Job fetching error:", error);

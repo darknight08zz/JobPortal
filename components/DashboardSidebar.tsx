@@ -1,41 +1,31 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { 
-  LayoutDashboard, 
-  User, 
-  FileText, 
-  Briefcase, 
-  PlusCircle, 
-  Settings, 
-  LogOut,
-  Bell,
-  Search,
-  ChevronRight
-} from "lucide-react";
-
+import { LogOut, BriefcaseBusiness } from "lucide-react";
+import { signOut } from "next-auth/react";
+import { cn } from "@/lib/utils";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarSeparator,
-  useSidebar,
 } from "@/components/ui/sidebar";
-import { UserAvatar } from "@/components/UserAvatar";
-import { signOut } from "next-auth/react";
-import { cn } from "@/lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+
+export interface DashboardNavItem {
+  title: string;
+  icon: React.ElementType;
+  url: string;
+}
 
 interface DashboardSidebarProps {
+  navItems: DashboardNavItem[];
   user: {
     name?: string | null;
     email?: string | null;
@@ -44,94 +34,87 @@ interface DashboardSidebarProps {
   };
 }
 
-export function DashboardSidebar({ user }: DashboardSidebarProps) {
+export function DashboardSidebar({ navItems, user }: DashboardSidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get("tab");
-  const { isMobile } = useSidebar();
-
-  const seekerMenuItems = [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/job-seeker/dashboard" },
-    { title: "My Applications", icon: FileText, url: "/job-seeker/dashboard?tab=applications" },
-    { title: "Profile", icon: User, url: "/job-seeker/profile" },
-    { title: "Find Jobs", icon: Search, url: "/jobs" },
-    { title: "Notifications", icon: Bell, url: "/job-seeker/dashboard?tab=notifications" },
-  ];
-
-  const employerMenuItems = [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/employer/dashboard" },
-    { title: "My Jobs", icon: Briefcase, url: "/employer/dashboard?tab=jobs" },
-    { title: "Applications", icon: FileText, url: "/employer/dashboard?tab=applications" },
-    { title: "Post Job", icon: PlusCircle, url: "/jobs/new" },
-    { title: "Profile", icon: User, url: "/employer/profile" },
-  ];
-
-  const menuItems = user.role === "EMPLOYER" ? employerMenuItems : seekerMenuItems;
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="p-4">
-        <Link href="/" className="flex items-center gap-2 px-2 transition-opacity hover:opacity-80">
-          <Briefcase className="h-6 w-6 text-primary" />
-          <span className="text-xl font-black tracking-tight group-data-[collapsible=icon]:hidden">
+    <Sidebar collapsible="icon" className="border-r border-gray-100 font-sans">
+      <SidebarHeader className="h-14 flex items-center px-4 group-data-[collapsible=icon]:px-2">
+        <Link href="/" className="flex items-center gap-2 group/logo">
+          <div className="w-8 h-8 bg-primary rounded-xl flex items-center justify-center text-white shadow-lg shadow-primary/20 shrink-0">
+             <BriefcaseBusiness className="h-5 w-5" />
+          </div>
+          <span className="text-xl font-black tracking-tight text-gray-900 group-data-[collapsible=icon]:hidden transition-all">
             JobPortal
           </span>
         </Link>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">Main Menu</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {menuItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton 
-                    render={
-                      <Link href={item.url}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </Link>
-                    }
-                    isActive={(() => {
-                      const [itemPath, itemQuery] = item.url.split("?");
-                      const itemTab = new URLSearchParams(itemQuery).get("tab");
-                      if (itemTab) {
-                        return pathname === itemPath && currentTab === itemTab;
-                      }
-                      return pathname === itemPath && !currentTab;
-                    })()}
-                    tooltip={item.title}
-                  />
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter className="p-4 border-t border-sidebar-border">
-         <div className="flex items-center gap-3 p-1 group-data-[collapsible=icon]:justify-center">
-            <UserAvatar user={user} className="h-8 w-8" />
-            <div className="flex flex-col min-w-0 group-data-[collapsible=icon]:hidden">
-               <p className="text-sm font-bold truncate leading-none mb-1">{user.name}</p>
-               <p className="text-[10px] text-muted-foreground truncate font-medium uppercase tracking-wider">{user.role.replace("_", " ")}</p>
-            </div>
-         </div>
-         <SidebarSeparator className="my-2" />
-         <SidebarMenu>
-            <SidebarMenuItem>
-               <SidebarMenuButton 
+
+      <SidebarContent className="px-2 mt-4">
+        <SidebarMenu className="gap-1">
+          {navItems.map((item) => {
+            const [itemPath, itemQuery] = item.url.split("?");
+            const itemTab = new URLSearchParams(itemQuery).get("tab");
+            const isActive = itemTab 
+              ? pathname === itemPath && currentTab === itemTab
+              : pathname === itemPath && !currentTab;
+
+            return (
+              <SidebarMenuItem key={item.title}>
+                <SidebarMenuButton
                   render={
-                    <button onClick={() => signOut({ callbackUrl: "/" })}>
-                      <LogOut className="text-destructive" />
-                      <span className="text-destructive font-bold">Log out</span>
-                    </button>
+                    <Link href={item.url} className="flex items-center gap-3 w-full">
+                      <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-white" : "text-gray-500")} />
+                      <span className="font-bold text-sm group-data-[collapsible=icon]:hidden">
+                        {item.title}
+                      </span>
+                    </Link>
                   }
-                  tooltip="Log out"
-               />
-            </SidebarMenuItem>
-         </SidebarMenu>
+                  tooltip={item.title}
+                  className={cn(
+                    "h-12 rounded-xl transition-all duration-200",
+                    isActive 
+                      ? "bg-primary text-white hover:bg-primary shadow-xl shadow-primary/20" 
+                      : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                  )}
+                />
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </SidebarContent>
+
+      <SidebarFooter className="p-4 group-data-[collapsible=icon]:p-2 border-t border-gray-50">
+        <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center mb-4 min-w-0">
+          <Avatar className="h-9 w-9 rounded-xl border-2 border-white shadow-sm shrink-0">
+            <AvatarImage src={user.image || ""} />
+            <AvatarFallback className="bg-primary/5 text-primary font-black uppercase">
+              {user.name?.charAt(0) || "U"}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex flex-col min-w-0 group-data-[collapsible=icon]:hidden">
+             <p className="text-sm font-black text-gray-900 truncate leading-none mb-1">{user.name}</p>
+             <Badge variant="outline" className="text-[8px] font-black uppercase tracking-widest py-0 px-2 w-fit bg-emerald-50 text-emerald-600 border-emerald-100">
+                {user.role.replace("_", " ")}
+             </Badge>
+          </div>
+        </div>
+
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton 
+              onClick={() => signOut({ callbackUrl: "/" })}
+              className="h-10 rounded-xl text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition-colors font-bold gap-3"
+              tooltip="Logout"
+            >
+              <LogOut className="h-5 w-5 shrink-0" />
+              <span className="group-data-[collapsible=icon]:hidden">Sign Out</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }

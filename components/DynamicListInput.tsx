@@ -53,7 +53,7 @@ export function DynamicListInput({
           <List className="h-4 w-4 text-primary" />
           {label}
         </Label>
-        <span className="text-[10px] font-black uppercase text-muted-foreground/50 tracking-widest">
+        <span className="text-[10px] font-black uppercase text-gray-500 tracking-widest">
           {value.length} Items Added
         </span>
       </div>
@@ -81,7 +81,7 @@ export function DynamicListInput({
         {value.map((item, index) => (
           <div 
             key={index} 
-            className="group flex items-center justify-between p-3 bg-muted/30 hover:bg-muted/50 rounded-xl border border-transparent hover:border-border transition-all animate-in fade-in slide-in-from-left-2 duration-300"
+            className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/30 hover:bg-muted/50 rounded-xl border border-transparent hover:border-border transition-all animate-in fade-in slide-in-from-left-2 duration-300"
           >
             <div className="flex items-center gap-3">
               <div className="h-1.5 w-1.5 rounded-full bg-primary/40 shrink-0" />

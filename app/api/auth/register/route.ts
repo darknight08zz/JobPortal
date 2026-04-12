@@ -2,9 +2,30 @@ import { db } from "@/lib/db";
 import { apiRegisterSchema } from "@/lib/validations";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
+import { authLimiter } from "@/lib/ratelimit";
+import { headers } from "next/headers";
 
 export async function POST(req: Request) {
   try {
+    // Rate Limiting
+    const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
+    const { success, limit, reset, remaining } = await authLimiter.limit(ip);
+    
+    if (!success) {
+      return NextResponse.json(
+        { message: "Too many registration attempts. Please try again later." },
+        { 
+          status: 429,
+          headers: {
+            "X-RateLimit-Limit": limit.toString(),
+            "X-RateLimit-Remaining": remaining.toString(),
+            "X-RateLimit-Reset": reset.toString(),
+            "Retry-After": Math.ceil((reset - Date.now()) / 1000).toString(),
+          }
+        }
+      );
+    }
+
     const body = await req.json();
     const validatedData = apiRegisterSchema.parse(body);
     const { email, password, name, role } = validatedData;

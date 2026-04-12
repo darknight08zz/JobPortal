@@ -37,7 +37,21 @@ export async function GET(
       return NextResponse.json({ message: "Job not found" }, { status: 404 });
     }
 
-    return NextResponse.json(job);
+    // 🛡️ Sanitize applications to avoid exposing raw resume URLs
+    const sanitizedJob = {
+      ...job,
+      applications: job.applications.map((app: any) => ({
+        ...app,
+        resumeFileName: app.jobSeeker.resumeFileName,
+        jobSeeker: {
+          ...app.jobSeeker,
+          resumeUrl: undefined // Remove raw URL
+        }
+      }))
+    };
+
+    return NextResponse.json(sanitizedJob);
+
   } catch (error) {
     console.error("Job GET error:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
